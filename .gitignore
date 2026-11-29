@@ -1,0 +1,11 @@
+# Python environments
+venv/
+__pycache__/
+*.pyc
+
+# Generated research data
+data/extracted/
+
+# Secrets
+.env
+*.pem
