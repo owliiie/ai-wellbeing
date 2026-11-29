@@ -9,3 +9,26 @@ data/extracted/
 # Secrets
 .env
 *.pem
+
+
+cat >> .gitignore <<'EOF'
+
+# DAIC-WOZ research data (keep local)
+data/raw/daic_woz/
+
+# Python virtual environments
+.venv/
+venv/
+
+# Model weights
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# Generated data
+data/extracted/
+
+# Environment secrets
+.env
+EOF
