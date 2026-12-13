@@ -2,6 +2,9 @@ import pandas as pd
 from pathlib import Path
 import tarfile
 import shutil
+import wave
+import numpy as np
+import matplotlib.pyplot as plt
 
 
 Project_DIR = Path(__file__).resolve().parent.parent.parent
@@ -223,7 +226,7 @@ for transcript in extracted_files:
     df["Duration"] = df["End_Time"] - df["Start_Time"]
     df["participant_id"] = transcript.parent.name
 
-    all_segments.append(df[["Duration", "Confidence", "participant_id"]])
+    all_segments.append(df)
 
 combined_df = pd.concat(all_segments, ignore_index=True)
 
@@ -286,3 +289,282 @@ df = pd.read_csv(participant_file)
 df["Duration"] = df["End_Time"] - df["Start_Time"]
 
 print("Participants statistics:")
+
+print(df[["Duration", "Confidence"]].describe())
+
+print("Longest transcript:")
+print(df.sort_values("Duration", ascending=False)[["Start_Time", "End_Time", "Duration", "Text", "Confidence"]].head(10).to_string(index=False)
+      
+)
+
+print("Rows with unusually long durations:")
+
+print(df[df["Duration"] > 30][["Start_Time", "End_Time", "Duration", "Text", "Confidence"]].to_string(index=False)
+      
+      )
+
+print("Duplicate start times:")
+
+print(df[df.duplicated(subset=["Start_Time"], keep=False)]
+      [["Start_Time", "End_Time", "Duration", "Text", "Confidence"]].sort_values("Start_Time").to_string(index=False)
+
+      
+      
+      )
+
+
+long_segment = combined_df[combined_df["Duration"] > 30].copy()
+
+print("Segments longer than 30 secs:")
+print(len(long_segment))
+
+print("affected participants:")
+print(long_segment["participant_id"].nunique())
+
+print("longest segments:")
+print(
+
+    long_segment.sort_values(
+        "Duration", ascending=False
+        
+        )[["participant_id", "Start_Time", "End_Time", "Duration", "Text", "Confidence"]].head(20).to_string(index=False)
+)
+
+print("Duration anomaly summary:")
+
+for threshold in [10, 30, 60, 300]:
+    affected = combined_df[combined_df["Duration"] > threshold]
+    print(f"Over{threshold} seconds: "
+          f"{len(affected)} segments, "
+          f"{affected['participant_id'].nunique()} participants"
+          )
+
+    print("Percentages of all segements over 30 seconds:")
+
+    percentage = (
+
+        len(long_segment) / len(combined_df)
+    ) * 100
+
+    print(f"{percentage:.2f}%")
+
+    middle_segment = combined_df[(combined_df["Duration"] > 60) &
+                                (combined_df["Duration"] <= 300)
+                                  ]
+    print("Segments between 60 and 300 seconds:")
+    print(len(middle_segment))
+
+    extreme_segments = combined_df[combined_df["Duration"] > 300].copy()
+
+    for _, row in extreme_segments.iterrows():
+        participant = combined_df[
+            combined_df["participant_id"] == row["participant_id"]
+        ]
+
+        matching_starts = participant[
+            participant["Start_Time"] == row["Start_Time"]
+        ]
+
+        print(f"partitipant: {row['participant_id']}")
+        print(f"Suspicious start: {row['Start_Time']}")
+        print(f"matching start entries: {len(matching_starts)}")
+        print(
+            matching_starts[["Start_Time", "End_Time", "Duration", "Text"]].to_string(index=False)
+        )
+
+    print("Extreme duration segments:")
+    print(
+        extreme_segments[
+            ["participant_id", "Start_Time", "End_Time", "Duration", "Text"]
+        ].sort_values(["participant_id", "Start_Time"]).to_string(index=False)
+    )
+
+    participant = combined_df[combined_df["participant_id"] == "631"].sort_values("Start_Time")
+
+    print(participant[["Start_Time", "End_Time", "Duration", "Text"]].head(15).to_string(index=False)
+          
+          )
+
+    print("Last 10 transcript segments:")
+    print(
+        participant[
+            ["Start_Time", "End_Time", "Duration", "Text"]
+        ].tail(10).to_string(index=False)
+
+    )
+
+    extreme_segments = combined_df[combined_df["Duration"] > 300]
+
+    for _, row in extreme_segments.iterrows():
+
+        participant = combined_df[combined_df["participant_id"] == row["participant_id"]]
+
+        matching_starts = participant[participant["Start_Time"] == row["Start_Time"]]
+
+        print(f"participant: {row['participant_id']}")
+        print(f"suspicious start: {row['Start_Time']}")
+        print(f"matching start entries: {len(matching_starts)}")
+
+        print(matching_starts[["Start_Time", "End_Time", "Duration", "Text"]].to_string(index=False))
+
+duplicate_start_count = 0
+single_start_count = 0
+
+for _, row in extreme_segments.iterrows():
+    participant = combined_df[
+        (combined_df["participant_id"] == row["participant_id"]) & 
+        (combined_df["Duration"] <= 300)
+    ]
+
+    matching_starts = participant[
+        participant["Start_Time"] == row["Start_Time"]
+    ]
+    if len(matching_starts) > 1:
+        duplicate_start_count += 1
+    else:
+        single_start_count += 1
+
+print("Duplicate start-time analysis:")
+print("Extreme segments with duplicate starts:", duplicate_start_count)
+print("Extreme segments without duplicate starts:", single_start_count)
+print("Total extreme segments:", len(extreme_segments))
+
+print(
+    "Unique participants:",
+    extreme_segments["participant_id"].nunique()
+
+)
+print(
+    "Duplicate start-time groups:",
+    extreme_segments.groupby(
+    ["participant_id", "Start_Time"]).size().gt(1).sum()
+)
+
+overlap_count = 0
+no_overlap_count = 0
+
+
+results = []
+ordinary_segments = combined_df[combined_df["Duration"] <= 300]
+
+for _, row in extreme_segments.iterrows():
+    participant = ordinary_segments[
+        (ordinary_segments["participant_id"] == row["participant_id"]) &
+        (ordinary_segments["Duration"] <= 300)
+    ]
+    last_normal_end = participant["End_Time"].max()
+    difference = row["End_Time"] - participant["End_Time"].max()
+    overlaps = participant[(participant["Start_Time"] < row["End_Time"]) &
+                           (participant["End_Time"] > row["Start_Time"]) &
+                           (participant.index != row.name)
+                           
+                           ]
+
+    if(len(overlaps) > 0):
+        overlap_count += 1
+    else:
+        no_overlap_count += 1
+
+   
+    results.append({
+            "participant_id": row['participant_id'],
+            "overlap_count": len(overlaps),
+            "Start_Time": row['Start_Time'],
+            "difference": row["End_Time"] - last_normal_end
+        })
+
+    results_df = pd.DataFrame(results, columns=["participant_id", "overlap_count", "Start_Time", "difference"])
+    print("All participant results:")
+    print(results_df.to_string(index=False))
+
+    print("Difference summary:")
+    print(results_df["difference"].describe())
+
+    print("Extreme segment confidence:")
+    print(extreme_segments["Confidence"].describe())
+
+    print("Extreme segments by confidence:")
+    print(extreme_segments[["participant_id", "Start_Time", "End_Time", "Duration", "Text", "Confidence"]].sort_values("Confidence").to_string(index=False)
+          
+          )
+ordinary_segments = combined_df.drop(index=extreme_segments.index
+)
+ordinary_low = ordinary_segments[ordinary_segments["Confidence"] < 0.8]
+extreme_low = extreme_segments[extreme_segments["Confidence"] < 0.8]
+
+print("Confidence below 0.8:")
+print(f"Ordinary segments: {len(ordinary_low)} ({len(ordinary_low)/len(ordinary_segments)*100:.2f}%)")
+
+print("Extreme below 0.8:")
+print(f"Extreme segments: {len(extreme_low)} ({len(extreme_low)/len(extreme_segments)*100:.2f}%)")
+
+file = "data/temp/audio_checks/657_beginning.wav"
+
+with wave.open(file, "rb") as audio:
+    frames = audio.readframes(audio.getnframes())
+    sample_width = audio.getsampwidth()
+    samples = np.frombuffer(frames, dtype=np.int16)
+
+
+    print(f"Audio file: {file}")
+    print(f"Sample width: {sample_width} bytes")
+    
+
+    print(f"Number of frames: {audio.getnframes()}")
+    print(np.abs(samples.astype(float)).mean())
+    print(np.all(sample_width == 0))
+    print(np.all(samples == 0))
+
+
+audio_path = "data/temp/audio_checks/657_final8.wav"
+with wave.open(audio_path, "rb") as audio:
+    frames = audio.readframes(audio.getnframes())
+    sample_width = audio.getsampwidth()
+    samples = np.frombuffer(frames, dtype=np.int16)
+
+    print(f"Audio file: {audio_path}")
+    print(f"Sample width: {sample_width} bytes")
+    print(f"Number of frames: {audio.getnframes()}")
+    print(np.abs(samples.astype(float)).mean())
+    print(np.all(sample_width == 0))
+    print(np.all(samples == 0))
+    plt.figure(figsize=(10, 4))
+    plt.plot(samples)
+    plt.title(f"Waveform of {audio_path}")
+    plt.xlabel("Sample Index")
+    plt.ylabel("Amplitude")
+    plt.title("participant 657 final segment waveform")
+    plt.grid()
+    plt.savefig(    "data/temp/audio_checks/657_final8_waveform.png",
+                    bbox_inches = "tight",
+                    dpi=150
+                )
+
+    plt.close()
+
+    audio_path = "data/temp/audio_checks/657_final8.wav"
+    with wave.open(audio_path, "rb") as audio:
+        sample_rate = audio.getframerate()
+        frames = audio.readframes(audio.getnframes())
+        samples = np.frombuffer(frames, dtype=np.int16)
+        channels = audio.getnchannels()
+
+        samples = samples.reshape(-1, channels)
+
+        window_size = int(sample_rate * 0.1)
+
+        for start in range(0, len(samples), window_size):
+            end = start + window_size
+            window_samples = samples[start:end]
+            if len(window_samples) == 0:
+                continue
+
+            rms = np.sqrt(np.mean(window_samples.astype(float) ** 2))
+            timestamp = 958 + (start / sample_rate)
+            mean_amplitude = np.abs(window_samples.astype(float)).mean()
+            print(f"Window {start}-{end}: Mean Amplitude = {mean_amplitude}")
+            print(f"{timestamp:.2f} seconds: RMS = {rms:.4f}")
+
+            participant_657 = combined_df[combined_df["participant_id"] == "657"].sort_values("Start_Time")
+
+            print(participant_657[["Start_Time", "End_Time", "Duration", "Text", "Confidence"]].to_string(index=False))
