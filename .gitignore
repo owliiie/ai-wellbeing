@@ -32,3 +32,5 @@ data/extracted/
 # Environment secrets
 .env
 EOF
+
+data/temp/audio_checks/
